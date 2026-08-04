@@ -88,7 +88,11 @@ st.markdown("""
 # Cache data loading & vector indexing to avoid rebuilding on re-renders
 @st.cache_resource(show_spinner=False)
 def load_workspace_data():
+    from src.preprocessing.normalizer import ProcessedFeedbackItem
+
     raw_path = settings.RAW_DATA_DIR / "raw_feedback.json"
+    cleaned_path = settings.PROCESSED_DATA_DIR / "cleaned_feedback.json"
+
     raw_items = []
     if raw_path.exists():
         with open(raw_path, "r", encoding="utf-8") as f:
@@ -96,10 +100,26 @@ def load_workspace_data():
             raw_items = [RawFeedbackItem(**item) for item in raw_data]
     else:
         pipeline = IngestionPipeline()
-        raw_items = pipeline.run(limit_per_source=settings.DEFAULT_REVIEWS_PER_SOURCE)
+        raw_items = pipeline.run(limit_per_source=min(500, settings.DEFAULT_REVIEWS_PER_SOURCE))
 
-    normalizer = DataNormalizer()
-    cleaned_items = normalizer.process_items(raw_items)
+    cleaned_items = []
+    if cleaned_path.exists():
+        with open(cleaned_path, "r", encoding="utf-8") as f:
+            cleaned_data = json.load(f)
+            for item in cleaned_data:
+                cleaned_items.append(
+                    ProcessedFeedbackItem(
+                        raw_id=item.get("raw_id", item.get("id", "")),
+                        cleaned_text=item.get("cleaned_text", ""),
+                        source_platform=item.get("source_platform", "unknown"),
+                        rating=item.get("rating"),
+                        timestamp=str(item.get("timestamp", "")),
+                        source_url=item.get("source_url"),
+                    )
+                )
+    else:
+        normalizer = DataNormalizer()
+        cleaned_items = normalizer.process_items(raw_items)
 
     vector_store = SimpleVectorStore()
     vector_store.build_index(cleaned_items)
@@ -215,129 +235,172 @@ else:
 query_input = st.text_input("Enter research question:", value=default_query_val)
 run_button = st.button("⚡ Run AI Analysis", type="primary")
 
-if run_button or query_input:
-    with st.spinner("Synthesizing customer evidence via Groq Llama-3.3-70b..."):
-        search_results = vector_store.search(query_input, top_k=15)
-        retrieved_docs = [doc for doc, score in search_results]
+# Only run heavy synthesis when the user clicks — never on first page load
+# (auto-running here previously hung Streamlit Cloud on "app is in the oven")
+if run_button:
+    if not query_input.strip():
+        st.warning("Enter a research question before running analysis.")
+    else:
+        with st.spinner("Synthesizing customer evidence via Groq Llama-3.3-70b..."):
+            search_results = vector_store.search(query_input, top_k=15)
+            retrieved_docs = [doc for doc, score in search_results]
 
-        if retrieved_docs:
-            themes = topic_modeler.cluster_items(retrieved_docs)
-            contradictions = contradiction_engine.detect_contradictions(retrieved_docs)
-            report = synthesis_agent.synthesize_research_report(query_input, themes, contradictions, retrieved_docs)
-            trace_audit = traceability_matrix.verify_citations(report)
-            candidate_texts = [d.cleaned_text for d in retrieved_docs]
-            hallucination_audit = hallucination_guard.audit_report(report, candidate_texts)
-            benchmark_data = competitor_engine.analyze_benchmark(raw_items)
+            if not retrieved_docs:
+                st.warning("No matching evidence found for this query.")
+            else:
+                themes = topic_modeler.cluster_items(retrieved_docs)
+                contradictions = contradiction_engine.detect_contradictions(retrieved_docs)
+                report = synthesis_agent.synthesize_research_report(
+                    query_input, themes, contradictions, retrieved_docs
+                )
+                trace_audit = traceability_matrix.verify_citations(report)
+                candidate_texts = [d.cleaned_text for d in retrieved_docs]
+                hallucination_audit = hallucination_guard.audit_report(report, candidate_texts)
+                benchmark_data = competitor_engine.analyze_benchmark(raw_items)
 
-            st.markdown("---")
+                st.markdown("---")
 
-            # 1. Confidence & Rationale Box
-            st.success(f"**{report.get('confidence_level', 'HIGH')} CONFIDENCE**: {report.get('confidence_rationale', '')}")
+                # 1. Confidence & Rationale Box
+                st.success(
+                    f"**{report.get('confidence_level', 'HIGH')} CONFIDENCE**: "
+                    f"{report.get('confidence_rationale', '')}"
+                )
 
-            # 2. Executive Summary
-            st.markdown("### 📋 Executive Summary")
-            st.info(report.get("executive_summary", ""))
+                # 2. Executive Summary
+                st.markdown("### 📋 Executive Summary")
+                st.info(report.get("executive_summary", ""))
 
-            # 3. 4 Core Insights Grid with Verbatim Quote attachments
-            st.markdown("### 💡 Core Qualitative Insights")
-            insights = report.get("synthesized_insights", {})
-            
-            c1, c2, c3, c4 = st.columns(4)
+                # 3. 4 Core Insights Grid with Verbatim Quote attachments
+                st.markdown("### 💡 Core Qualitative Insights")
+                insights = report.get("synthesized_insights", {})
 
-            def render_insight_column(col, title, insight_data):
-                with col:
-                    st.markdown(f"#### {title}")
-                    if isinstance(insight_data, dict):
-                        st.write(insight_data.get("summary", ""))
-                        quotes = insight_data.get("quotes", [])
-                        if quotes:
-                            with st.expander("🗣️ Supporting Verbatim Quotes"):
-                                for q in quotes:
-                                    plat = q.get("platform", "play_store").replace("_", " ").upper()
-                                    st.markdown(f"* **[{plat}]**: *\"{q.get('quote')}\"*")
-                    else:
-                        st.write(str(insight_data))
+                c1, c2, c3, c4 = st.columns(4)
 
-            render_insight_column(c1, "🔄 Category Repetition", insights.get("why_repeat_purchases"))
-            render_insight_column(c2, "⚠️ Exploration Barriers", insights.get("barriers_to_exploration"))
-            render_insight_column(c3, "⏱️ Role of Habits", insights.get("role_of_habits"))
-            render_insight_column(c4, "💡 Unmet Customer Needs", insights.get("unmet_needs"))
+                def render_insight_column(col, title, insight_data):
+                    with col:
+                        st.markdown(f"#### {title}")
+                        if isinstance(insight_data, dict):
+                            st.write(insight_data.get("summary", ""))
+                            quotes = insight_data.get("quotes", [])
+                            if quotes:
+                                with st.expander("🗣️ Supporting Verbatim Quotes"):
+                                    for q in quotes:
+                                        plat = q.get("platform", "play_store").replace("_", " ").upper()
+                                        st.markdown(f"* **[{plat}]**: *\"{q.get('quote')}\"*")
+                        else:
+                            st.write(str(insight_data))
 
-            st.markdown("<br>", unsafe_allow_html=True)
+                render_insight_column(c1, "🔄 Category Repetition", insights.get("why_repeat_purchases"))
+                render_insight_column(c2, "⚠️ Exploration Barriers", insights.get("barriers_to_exploration"))
+                render_insight_column(c3, "⏱️ Role of Habits", insights.get("role_of_habits"))
+                render_insight_column(c4, "💡 Unmet Customer Needs", insights.get("unmet_needs"))
 
-            # 4. COMPETITOR BENCHMARK MATRIX
-            st.markdown("### ⚔️ Competitor Benchmark Matrix (Blinkit vs Zepto vs Instamart)")
-            comp_col1, comp_col2, comp_col3 = st.columns(3)
-            
-            b_data = benchmark_data.get("blinkit", {})
-            z_data = benchmark_data.get("zepto", {})
-            i_data = benchmark_data.get("instamart", {})
+                st.markdown("<br>", unsafe_allow_html=True)
 
-            with comp_col1:
-                st.markdown(f'<div class="comp-card-blinkit"><h4>🟡 {b_data.get("name")}</h4><p><b>{b_data.get("speed_rating")}</b></p><p><i>{b_data.get("market_position")}</i></p></div>', unsafe_allow_html=True)
-                st.markdown("**Top Strengths:**")
-                for s in b_data.get("top_strengths", []): st.markdown(f"• {s}")
-                st.markdown("**Top Friction Points:**")
-                for f in b_data.get("top_frictions", []): st.markdown(f"• {f}")
+                # 4. COMPETITOR BENCHMARK MATRIX
+                st.markdown("### ⚔️ Competitor Benchmark Matrix (Blinkit vs Zepto vs Instamart)")
+                comp_col1, comp_col2, comp_col3 = st.columns(3)
 
-            with comp_col2:
-                st.markdown(f'<div class="comp-card-zepto"><h4>🟣 {z_data.get("name")}</h4><p><b>{z_data.get("speed_rating")}</b></p><p><i>{z_data.get("market_position")}</i></p></div>', unsafe_allow_html=True)
-                st.markdown("**Top Strengths:**")
-                for s in z_data.get("top_strengths", []): st.markdown(f"• {s}")
-                st.markdown("**Top Friction Points:**")
-                for f in z_data.get("top_frictions", []): st.markdown(f"• {f}")
+                b_data = benchmark_data.get("blinkit", {})
+                z_data = benchmark_data.get("zepto", {})
+                i_data = benchmark_data.get("instamart", {})
 
-            with comp_col3:
-                st.markdown(f'<div class="comp-card-instamart"><h4>🔴 {i_data.get("name")}</h4><p><b>{i_data.get("speed_rating")}</b></p><p><i>{i_data.get("market_position")}</i></p></div>', unsafe_allow_html=True)
-                st.markdown("**Top Strengths:**")
-                for s in i_data.get("top_strengths", []): st.markdown(f"• {s}")
-                st.markdown("**Top Friction Points:**")
-                for f in i_data.get("top_frictions", []): st.markdown(f"• {f}")
+                with comp_col1:
+                    st.markdown(
+                        f'<div class="comp-card-blinkit"><h4>🟡 {b_data.get("name")}</h4>'
+                        f'<p><b>{b_data.get("speed_rating")}</b></p>'
+                        f'<p><i>{b_data.get("market_position")}</i></p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    st.markdown("**Top Strengths:**")
+                    for s in b_data.get("top_strengths", []):
+                        st.markdown(f"• {s}")
+                    st.markdown("**Top Friction Points:**")
+                    for f in b_data.get("top_frictions", []):
+                        st.markdown(f"• {f}")
 
-            st.markdown("#### 🚀 Strategic White Space Opportunities for Blinkit")
-            for opp in benchmark_data.get("strategic_opportunities_for_blinkit", []):
-                st.markdown(f"* {opp}")
+                with comp_col2:
+                    st.markdown(
+                        f'<div class="comp-card-zepto"><h4>🟣 {z_data.get("name")}</h4>'
+                        f'<p><b>{z_data.get("speed_rating")}</b></p>'
+                        f'<p><i>{z_data.get("market_position")}</i></p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    st.markdown("**Top Strengths:**")
+                    for s in z_data.get("top_strengths", []):
+                        st.markdown(f"• {s}")
+                    st.markdown("**Top Friction Points:**")
+                    for f in z_data.get("top_frictions", []):
+                        st.markdown(f"• {f}")
 
-            st.markdown("<br>", unsafe_allow_html=True)
+                with comp_col3:
+                    st.markdown(
+                        f'<div class="comp-card-instamart"><h4>🔴 {i_data.get("name")}</h4>'
+                        f'<p><b>{i_data.get("speed_rating")}</b></p>'
+                        f'<p><i>{i_data.get("market_position")}</i></p></div>',
+                        unsafe_allow_html=True,
+                    )
+                    st.markdown("**Top Strengths:**")
+                    for s in i_data.get("top_strengths", []):
+                        st.markdown(f"• {s}")
+                    st.markdown("**Top Friction Points:**")
+                    for f in i_data.get("top_frictions", []):
+                        st.markdown(f"• {f}")
 
-            # 5. Identified Friction Themes
-            st.markdown("### 📌 Identified Friction Themes")
-            for theme in themes:
-                t_dict = theme.to_dict()
-                with st.expander(f"Theme: {t_dict.get('theme_name')} ({t_dict.get('document_count')} quotes)"):
-                    st.caption(f"Domain: `{t_dict.get('friction_domain')}`")
-                    for q in t_dict.get("sample_quotes", []):
-                        st.markdown(f"> *\"{q}\"*")
+                st.markdown("#### 🚀 Strategic White Space Opportunities for Blinkit")
+                for opp in benchmark_data.get("strategic_opportunities_for_blinkit", []):
+                    st.markdown(f"* {opp}")
 
-            # 6. Quality Audit & Evidence Citations
-            st.markdown("### 🛡️ Quality Audit & Ground-Truth Evidence Citations")
-            ac1, ac2 = st.columns(2)
-            with ac1:
-                st.metric("Citation Traceability", f"{trace_audit.get('traceability_score_pct')}%")
-            with ac2:
-                st.metric("Hallucination Rate", f"{hallucination_audit.get('hallucination_rate_pct')}%")
+                st.markdown("<br>", unsafe_allow_html=True)
 
-            citations_df = pd.DataFrame(report.get("evidence_citations", []))
-            if not citations_df.empty:
-                st.dataframe(citations_df, use_container_width=True)
+                # 5. Identified Friction Themes
+                st.markdown("### 📌 Identified Friction Themes")
+                for theme in themes:
+                    t_dict = theme.to_dict()
+                    with st.expander(
+                        f"Theme: {t_dict.get('theme_name')} ({t_dict.get('document_count')} quotes)"
+                    ):
+                        st.caption(f"Domain: `{t_dict.get('friction_domain')}`")
+                        for q in t_dict.get("sample_quotes", []):
+                            st.markdown(f"> *\"{q}\"*")
+
+                # 6. Quality Audit & Evidence Citations
+                st.markdown("### 🛡️ Quality Audit & Ground-Truth Evidence Citations")
+                ac1, ac2 = st.columns(2)
+                with ac1:
+                    st.metric("Citation Traceability", f"{trace_audit.get('traceability_score_pct')}%")
+                with ac2:
+                    st.metric("Hallucination Rate", f"{hallucination_audit.get('hallucination_rate_pct')}%")
+
+                citations_df = pd.DataFrame(report.get("evidence_citations", []))
+                if not citations_df.empty:
+                    st.dataframe(citations_df, use_container_width=True)
 
 # 7. Customer Feedback Explorer Tab
 st.markdown("---")
 st.subheader("📂 Customer Feedback Explorer")
-filter_plat = st.radio("Filter Evidence by Source Platform:", ["All", "play_store", "app_store", "zepto", "instamart", "reddit", "twitter"], horizontal=True)
+filter_plat = st.radio(
+    "Filter Evidence by Source Platform:",
+    ["All", "play_store", "app_store", "zepto", "instamart", "reddit", "twitter"],
+    horizontal=True,
+)
 
 explorer_items = cleaned_items
 if filter_plat != "All":
-    explorer_items = [i for i in cleaned_items if getattr(i, "source_platform", "").lower() == filter_plat.lower()]
+    explorer_items = [
+        i for i in cleaned_items if getattr(i, "source_platform", "").lower() == filter_plat.lower()
+    ]
 
 st.markdown(f"Showing **{len(explorer_items)}** items for `{filter_plat}`:")
-df_explorer = pd.DataFrame([
-    {
-        "Platform": item.source_platform.upper(),
-        "Rating": item.rating if item.rating else "N/A",
-        "Cleaned Customer Feedback": item.cleaned_text,
-        "Timestamp": getattr(item, "timestamp", "")
-    }
-    for item in explorer_items[:100]
-])
+df_explorer = pd.DataFrame(
+    [
+        {
+            "Platform": item.source_platform.upper(),
+            "Rating": item.rating if item.rating else "N/A",
+            "Cleaned Customer Feedback": item.cleaned_text,
+            "Timestamp": getattr(item, "timestamp", ""),
+        }
+        for item in explorer_items[:100]
+    ]
+)
 st.dataframe(df_explorer, use_container_width=True)
