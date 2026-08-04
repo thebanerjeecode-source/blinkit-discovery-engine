@@ -1,15 +1,17 @@
+import json
 import logging
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Any
+
 from fastapi import FastAPI, Query, HTTPException
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 from pathlib import Path
 
 from config import settings
 from src.ingestion.runner import IngestionPipeline
-from src.preprocessing.pii_scrubber import PIIScrubber
-from src.preprocessing.normalizer import DataNormalizer
+from src.preprocessing.normalizer import DataNormalizer, ProcessedFeedbackItem
+from src.ingestion.base import RawFeedbackItem
 from src.storage.vector_store import SimpleVectorStore
 from src.synthesis.agent import DiscoveryEngineSynthesisAgent
 from src.clustering.topic_modeler import TopicModeler
@@ -25,10 +27,17 @@ logger = logging.getLogger("FastAPIServer")
 app = FastAPI(
     title="Blinkit Growth Research Copilot API",
     description="AI Discovery Engine REST API for Blinkit Growth PMs",
-    version="1.0.0"
+    version="1.0.0",
 )
 
-# Global in-memory workspace instances
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 raw_items: List[Any] = []
 cleaned_items: List[Any] = []
 vector_store = SimpleVectorStore()
@@ -39,48 +48,80 @@ competitor_engine = CompetitorBenchmarkEngine()
 hypothesis_engine = GrowthHypothesisEngine()
 traceability_matrix = EvidenceTraceabilityMatrix()
 hallucination_guard = HallucinationDetectionGuard()
+_workspace_ready = False
+
+frontend_path = settings.BASE_DIR / "frontend"
+public_path = settings.BASE_DIR / "public"
+
 
 class ResearchQueryRequest(BaseModel):
     query: str
     top_k: Optional[int] = 15
 
-@app.on_event("startup")
-def startup_event():
-    global raw_items, cleaned_items, vector_store
+
+def ensure_workspace_ready() -> None:
+    """Lazy init — required for Vercel serverless (no reliable startup hook)."""
+    global raw_items, cleaned_items, vector_store, synthesis_agent, _workspace_ready
+    if _workspace_ready:
+        return
+
     logger.info("Initializing Blinkit Growth Research Engine workspace...")
-    
-    pipeline = IngestionPipeline()
-    if not pipeline.output_path.exists():
-        logger.info("Raw data not found. Triggering initial ingestion pipeline...")
-        raw_items = pipeline.run(limit_per_source=settings.DEFAULT_REVIEWS_PER_SOURCE)
-    else:
-        import json
-        from src.ingestion.base import RawFeedbackItem
-        with open(pipeline.output_path, "r", encoding="utf-8") as f:
+    raw_path = settings.RAW_DATA_DIR / "raw_feedback.json"
+    cleaned_path = settings.PROCESSED_DATA_DIR / "cleaned_feedback.json"
+
+    if raw_path.exists():
+        with open(raw_path, "r", encoding="utf-8") as f:
             raw_data = json.load(f)
             raw_items = [RawFeedbackItem(**item) for item in raw_data]
+    else:
+        pipeline = IngestionPipeline()
+        raw_items = pipeline.run(limit_per_source=min(500, settings.DEFAULT_REVIEWS_PER_SOURCE))
 
-    # Run preprocessing and build vector index
-    normalizer = DataNormalizer()
-    cleaned_items = normalizer.process_items(raw_items)
-    
+    cleaned_items = []
+    if cleaned_path.exists():
+        with open(cleaned_path, "r", encoding="utf-8") as f:
+            cleaned_data = json.load(f)
+            for item in cleaned_data:
+                cleaned_items.append(
+                    ProcessedFeedbackItem(
+                        raw_id=item.get("raw_id", item.get("id", "")),
+                        cleaned_text=item.get("cleaned_text", ""),
+                        source_platform=item.get("source_platform", "unknown"),
+                        rating=item.get("rating"),
+                        timestamp=str(item.get("timestamp", "")),
+                        source_url=item.get("source_url"),
+                    )
+                )
+    else:
+        normalizer = DataNormalizer()
+        cleaned_items = normalizer.process_items(raw_items)
+
+    vector_store = SimpleVectorStore()
     vector_store.build_index(cleaned_items)
-    logger.info(f"Loaded {len(raw_items)} raw items and indexed {len(cleaned_items)} cleaned items.")
+    synthesis_agent = DiscoveryEngineSynthesisAgent()
+    _workspace_ready = True
+    logger.info("Loaded %s raw / %s cleaned items.", len(raw_items), len(cleaned_items))
 
-# Mount static frontend assets
-frontend_path = settings.BASE_DIR / "frontend"
-if frontend_path.exists():
-    app.mount("/static", StaticFiles(directory=str(frontend_path)), name="static")
+
+@app.on_event("startup")
+def startup_event():
+    try:
+        ensure_workspace_ready()
+    except Exception as exc:
+        logger.warning("Startup init deferred: %s", exc)
+
 
 @app.get("/", response_class=HTMLResponse)
 def read_root():
-    index_file = frontend_path / "index.html"
-    if index_file.exists():
-        return FileResponse(index_file)
+    for candidate in (public_path / "index.html", frontend_path / "index.html"):
+        if candidate.exists():
+            return FileResponse(candidate)
     return "<h1>Blinkit Growth Research Copilot API Live</h1>"
+
 
 @app.get("/api/v1/metrics")
 def get_metrics():
+    ensure_workspace_ready()
     platform_counts = {}
     for item in raw_items:
         plat = getattr(item, "source_platform", "unknown")
@@ -93,46 +134,43 @@ def get_metrics():
         "total_cleaned_chunks": len(cleaned_items),
         "platform_breakdown": platform_counts,
         "groq_api_active": bool(settings.GROQ_API_KEY),
-        "groq_model": settings.GROQ_MODEL
+        "groq_model": settings.GROQ_MODEL,
     }
+
 
 @app.get("/api/v1/competitor-benchmark")
 def get_competitor_benchmark():
+    ensure_workspace_ready()
     return competitor_engine.analyze_benchmark(raw_items)
+
 
 @app.get("/api/v1/hypotheses")
 def get_growth_hypotheses():
+    ensure_workspace_ready()
     return hypothesis_engine.generate_hypotheses(raw_items)
+
 
 @app.post("/api/v1/query")
 def execute_research_query(req: ResearchQueryRequest):
-    logger.info(f"Received qualitative research query: '{req.query}'")
-    
-    # 1. Vector Search Retrieval
+    ensure_workspace_ready()
+    logger.info("Received qualitative research query: '%s'", req.query)
+
     search_results = vector_store.search(req.query, top_k=req.top_k or 15)
     retrieved_docs = [doc for doc, score in search_results]
-
     if not retrieved_docs:
         raise HTTPException(status_code=404, detail="No relevant evidence found for this query.")
 
-    # 2. Topic Modeling & Contradiction Detection
     themes = topic_modeler.cluster_items(retrieved_docs)
     contradictions = contradiction_engine.detect_contradictions(retrieved_docs)
-
-    # 3. Groq LLM Synthesis
     report = synthesis_agent.synthesize_research_report(
         research_question=req.query,
         clusters=themes,
         contradictions=contradictions,
-        evidence_items=retrieved_docs
+        evidence_items=retrieved_docs,
     )
-
-    # 4. Audit & Traceability
     trace_audit = traceability_matrix.verify_citations(report)
     candidate_texts = [d.cleaned_text for d in retrieved_docs]
     hallucination_audit = hallucination_guard.audit_report(report, candidate_texts)
-
-    # 5. Competitor Benchmarks & Hypotheses
     benchmark_data = competitor_engine.analyze_benchmark(raw_items)
     hypotheses_data = hypothesis_engine.generate_hypotheses(raw_items)
 
@@ -143,15 +181,19 @@ def execute_research_query(req: ResearchQueryRequest):
     response_payload["growth_hypotheses"] = hypotheses_data
     response_payload["audit"] = {
         "traceability": trace_audit,
-        "hallucination_guard": hallucination_audit
+        "hallucination_guard": hallucination_audit,
     }
     return response_payload
 
+
 @app.get("/api/v1/evidence")
 def get_evidence(platform: Optional[str] = Query(None)):
+    ensure_workspace_ready()
     items = cleaned_items
     if platform and platform.lower() != "all":
-        items = [i for i in cleaned_items if getattr(i, "source_platform", "").lower() == platform.lower()]
+        items = [
+            i for i in cleaned_items if getattr(i, "source_platform", "").lower() == platform.lower()
+        ]
 
     return {
         "total": len(items),
@@ -163,8 +205,10 @@ def get_evidence(platform: Optional[str] = Query(None)):
                 "cleaned_text": item.cleaned_text,
                 "author_anonymized": getattr(item, "author_anonymized", "anonymized_user"),
                 "rating": item.rating,
-                "timestamp": item.timestamp.isoformat() if hasattr(item.timestamp, "isoformat") else str(item.timestamp)
+                "timestamp": item.timestamp.isoformat()
+                if hasattr(item.timestamp, "isoformat")
+                else str(item.timestamp),
             }
             for item in items[:100]
-        ]
+        ],
     }

@@ -1,0 +1,12 @@
+venv
+venv_win
+.venv
+.env
+.git
+.pytest_cache
+__pycache__
+*.pyc
+.cursor
+docs
+reports
+__MACOSX

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blinkit Growth Research Copilot | AI Discovery Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="dark-theme">
+  <!-- Header Navbar -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-logo">
+        <span class="blinkit-yellow">blinkit</span>
+        <span class="copilot-badge">Growth Research Copilot</span>
+      </div>
+      <div class="header-status" id="headerStatus">
+        <span class="status-indicator live"></span>
+        <span class="status-text">Engine Online</span>
+        <span class="groq-badge" id="groqStatusBadge">⚡ Groq Llama-3.3-70b Active</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-workspace">
+    <!-- Hero Metrics Banner -->
+    <section class="metrics-banner" id="metricsBanner">
+      <div class="metric-card">
+        <span class="metric-value" id="metricRawCount">5,556</span>
+        <span class="metric-label">Scraped Customer Reviews</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-value" id="metricCleanCount">4,338</span>
+        <span class="metric-label">PII-Cleaned Evidence Chunks</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-value" id="metricPlatforms">Blinkit • Zepto • Instamart • Reddit • Twitter</span>
+        <span class="metric-label">Active Feedback Channels</span>
+      </div>
+      <div class="metric-card accent">
+        <span class="metric-value" id="metricConfidence">HIGH</span>
+        <span class="metric-label">Evidence Confidence Level</span>
+      </div>
+    </section>
+
+    <!-- Natural Language Research Query Section -->
+    <section class="query-section">
+      <div class="section-title">
+        <h2>Ask Qualitative Research Question</h2>
+        <p>AI Discovery Engine synthesizes multi-platform feedback to answer core growth PM questions with verbatim evidence.</p>
+      </div>
+
+      <form id="researchQueryForm" class="query-form">
+        <div class="search-input-wrapper">
+          <input 
+            type="text" 
+            id="queryInput" 
+            class="query-input"
+            placeholder="e.g. Why do users repeatedly buy from the same categories?"
+            value="Why do users repeatedly buy from the same categories?"
+            required
+          />
+          <button type="submit" class="btn-primary" id="btnSubmitQuery">
+            <span class="btn-text">Run AI Analysis</span>
+            <span class="btn-icon">⚡</span>
+          </button>
+        </div>
+      </form>
+
+      <div class="sample-queries">
+        <span class="preset-label">Core 8 PM Research Questions:</span>
+        <button class="preset-chip" onclick="setPresetQuery('Why do users repeatedly buy from the same categories?')">1. Repeat Category Purchases</button>
+        <button class="preset-chip" onclick="setPresetQuery('What prevents users from exploring new categories?')">2. Exploration Barriers</button>
+        <button class="preset-chip" onclick="setPresetQuery('How do users discover products today?')">3. Product Discovery</button>
+        <button class="preset-chip" onclick="setPresetQuery('What role do habits play in shopping behavior?')">4. Role of Habits</button>
+        <button class="preset-chip" onclick="setPresetQuery('What information do users need before trying a new category?')">5. Information Needs</button>
+        <button class="preset-chip" onclick="setPresetQuery('What frustrations emerge repeatedly?')">6. Frustration Patterns</button>
+        <button class="preset-chip" onclick="setPresetQuery('Which user segments are more likely to experiment?')">7. User Segmentation</button>
+        <button class="preset-chip" onclick="setPresetQuery('What unmet needs emerge consistently across discussions?')">8. Unmet Customer Needs</button>
+      </div>
+    </section>
+
+    <!-- Loading Spinner State -->
+    <div class="loading-state hidden" id="loadingState">
+      <div class="pulse-loader"></div>
+      <p class="loading-text">Synthesizing customer evidence via Groq Llama-3.3-70b...</p>
+    </div>
+
+    <!-- Results Workspace Area -->
+    <section class="results-workspace" id="resultsWorkspace">
+      <!-- Synthesized Results View -->
+      <div class="report-content" id="reportContent">
+        <!-- Confidence & Rationale Box -->
+        <div class="confidence-box" id="confidenceBox">
+          <div class="confidence-header">
+            <span class="badge-tag high" id="badgeConfidence">HIGH CONFIDENCE</span>
+            <span class="rationale-text" id="textRationale">Supported by multi-platform customer quotes across Blinkit, Zepto, Instamart, Reddit, and Twitter.</span>
+          </div>
+        </div>
+
+        <!-- Executive Summary -->
+        <div class="card exec-summary-card">
+          <h3>Executive Summary</h3>
+          <p id="textExecSummary">Loading analysis...</p>
+        </div>
+
+        <!-- 4 Core Insights Grid -->
+        <div class="insights-grid">
+          <div class="insight-card">
+            <div class="card-icon">🔄</div>
+            <h4>Category Repetition</h4>
+            <p id="insightRepeat">...</p>
+            <div class="verbatim-evidence-box" id="quotesRepeat"></div>
+          </div>
+          <div class="insight-card">
+            <div class="card-icon">⚠️</div>
+            <h4>Exploration Barriers</h4>
+            <p id="insightBarriers">...</p>
+            <div class="verbatim-evidence-box" id="quotesBarriers"></div>
+          </div>
+          <div class="insight-card">
+            <div class="card-icon">⏱️</div>
+            <h4>Role of Habits</h4>
+            <p id="insightHabits">...</p>
+            <div class="verbatim-evidence-box" id="quotesHabits"></div>
+          </div>
+          <div class="insight-card">
+            <div class="card-icon">💡</div>
+            <h4>Unmet Customer Needs</h4>
+            <p id="insightNeeds">...</p>
+            <div class="verbatim-evidence-box" id="quotesNeeds"></div>
+          </div>
+        </div>
+
+        <!-- TOP 10 EVIDENCE-BACKED USER HYPOTHESES SECTION (Problem & Behavior-First) -->
+        <div class="card hypotheses-card" id="hypothesesSection">
+          <div class="section-title">
+            <h2>🧪 Top 10 Evidence-Backed User Hypotheses (User Mindsets & Behavioral Barriers)</h2>
+            <p>Problem & behavior-first hypotheses highlighting target user segments, underlying beliefs, and root cause friction backed by verbatim quotes.</p>
+          </div>
+          <div class="hypotheses-grid" id="hypothesesGrid"></div>
+        </div>
+
+        <!-- COMPETITOR BENCHMARK MATRIX SECTION (Blinkit vs Zepto vs Instamart) -->
+        <div class="card competitor-benchmark-card" id="competitorBenchmarkSection">
+          <div class="section-title">
+            <h2>Competitor Benchmark Matrix (Blinkit vs Zepto vs Instamart)</h2>
+            <p>Qualitative friction comparison & market positioning across top quick-commerce platforms.</p>
+          </div>
+
+          <div class="competitor-cards-grid" id="competitorGrid">
+            <!-- Blinkit Card -->
+            <div class="comp-card blinkit-card">
+              <div class="comp-header">
+                <span class="comp-badge blinkit">Blinkit</span>
+                <span class="comp-speed">⚡ 9.4 / 10 Speed SLA</span>
+              </div>
+              <h4 class="comp-title">Market Leader: 10-Min Replenishment</h4>
+              <div class="comp-list">
+                <h5 style="color:#3fb950; margin-top:6px;">Top Strengths:</h5>
+                <ul>
+                  <li>Rapid 10-minute grocery delivery</li>
+                  <li>High fill rate for daily milk & bread essentials</li>
+                  <li>Instant refund resolution for damaged items</li>
+                </ul>
+                <h5 style="color:#f85149; margin-top:10px;">Top Friction Points:</h5>
+                <ul>
+                  <li>Missing expiry dates on personal care PDPs</li>
+                  <li>Price markups & surge handling fees</li>
+                  <li>60s checkout habit limits category browsing</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Zepto Card -->
+            <div class="comp-card zepto-card">
+              <div class="comp-header">
+                <span class="comp-badge zepto">Zepto</span>
+                <span class="comp-speed">⚡ 9.1 / 10 Loyalty Push</span>
+              </div>
+              <h4 class="comp-title">Gen-Z Impulse & Loyalty Challenger</h4>
+              <div class="comp-list">
+                <h5 style="color:#3fb950; margin-top:6px;">Top Strengths:</h5>
+                <ul>
+                  <li>Zepto Pass subscription discounts</li>
+                  <li>Vibrant app UI & impulse snack merchandising</li>
+                  <li>Aggressive beauty & personal care push</li>
+                </ul>
+                <h5 style="color:#f85149; margin-top:10px;">Top Friction Points:</h5>
+                <ul>
+                  <li>Surge delivery charges during peak hours</li>
+                  <li>Item missing complaints in multi-item orders</li>
+                  <li>Higher product cancellation rate</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Instamart Card -->
+            <div class="comp-card instamart-card">
+              <div class="comp-header">
+                <span class="comp-badge instamart">Swiggy Instamart</span>
+                <span class="comp-speed">⚡ 8.6 / 10 Ecosystem</span>
+              </div>
+              <h4 class="comp-title">Ecosystem Cross-Sell Player</h4>
+              <div class="comp-list">
+                <h5 style="color:#3fb950; margin-top:6px;">Top Strengths:</h5>
+                <ul>
+                  <li>Swiggy One free delivery ecosystem</li>
+                  <li>Wide gourmet & imported snack options</li>
+                  <li>Bundled food + grocery checkout experience</li>
+                </ul>
+                <h5 style="color:#f85149; margin-top:10px;">Top Friction Points:</h5>
+                <ul>
+                  <li>Slower delivery SLAs (15-25 mins during peak)</li>
+                  <li>Cluttered super-app navigation</li>
+                  <li>Customer support bot resolution delays</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Strategic Opportunities Box -->
+          <div class="strategic-opportunity-box">
+            <h4 style="color:#f7c600; margin-bottom:8px;">🚀 Strategic White Space Opportunities for Blinkit:</h4>
+            <ul id="strategicOpportunitiesList" style="padding-left:20px; font-size:0.95rem; color:#f0f6fc;">
+              <li>Launch 'Freshness & Expiry Assurance Badges' on personal care PDPs to beat Zepto & Instamart.</li>
+              <li>Introduce 'Category Discovery Micro-Collections' (e.g. Travel Grooming Kits) during 60s checkout.</li>
+              <li>Provide transparent price-match guarantees against Nykaa / Flipkart Minutes to solve fee sensitivity.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Identified Themes Section -->
+        <div class="card themes-card">
+          <h3>Identified Friction Themes</h3>
+          <div class="themes-container" id="themesContainer"></div>
+        </div>
+
+        <!-- Contradictions & Audit Section -->
+        <div class="grid-two-col">
+          <div class="card contradiction-card">
+            <h3>Cross-Platform Contradictions</h3>
+            <div id="contradictionsContainer"></div>
+          </div>
+          <div class="card audit-card">
+            <h3>Quality Audit & Evidence Verification</h3>
+            <div class="audit-metrics">
+              <div class="audit-item">
+                <span class="audit-label">Citation Traceability</span>
+                <span class="audit-value green" id="auditTraceability">100%</span>
+              </div>
+              <div class="audit-item">
+                <span class="audit-label">Hallucination Rate</span>
+                <span class="audit-value green" id="auditHallucination">0.0%</span>
+              </div>
+            </div>
+            <p class="audit-note">Zero unsupported claims. Every synthesized assertion maps to raw customer citations.</p>
+          </div>
+        </div>
+
+        <!-- Ground-Truth Evidence Citations -->
+        <div class="card citations-card">
+          <h3>Ground-Truth Evidence Citations</h3>
+          <div class="citations-list" id="citationsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Evidence Explorer Section -->
+    <section class="evidence-explorer-section">
+      <div class="section-title">
+        <h2>Live Customer Feedback Explorer</h2>
+        <p>Inspect PII-scrubbed customer reviews collected from app stores, community forums, and competitors.</p>
+      </div>
+
+      <div class="explorer-controls">
+        <button class="filter-btn active" onclick="filterEvidence('all', this)">All Sources</button>
+        <button class="filter-btn" onclick="filterEvidence('play_store', this)">Blinkit Play Store</button>
+        <button class="filter-btn" onclick="filterEvidence('app_store', this)">Blinkit App Store</button>
+        <button class="filter-btn" onclick="filterEvidence('zepto', this)">Zepto</button>
+        <button class="filter-btn" onclick="filterEvidence('instamart', this)">Swiggy Instamart</button>
+        <button class="filter-btn" onclick="filterEvidence('reddit', this)">Reddit Forums</button>
+        <button class="filter-btn" onclick="filterEvidence('twitter', this)">Twitter / X</button>
+      </div>
+
+      <div class="evidence-table-wrapper">
+        <div class="evidence-cards-grid" id="evidenceGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>Blinkit Growth Research Copilot • Powered by Groq Llama-3.3-70b & Discovery Engine</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

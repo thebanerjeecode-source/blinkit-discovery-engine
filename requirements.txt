@@ -1,7 +1,6 @@
-# Runtime deps for Streamlit Cloud (Research Copilot)
-streamlit>=1.32.0,<1.40.0
-pandas>=2.0.0,<2.3.0
-numpy>=1.26.0,<2.0.0
+# Shared runtime deps (Streamlit Cloud + Vercel FastAPI)
+fastapi>=0.110.0
+uvicorn>=0.27.0
 pydantic>=2.0.0,<3.0.0
 groq>=0.9.0
 python-dotenv>=1.0.0
@@ -9,9 +8,8 @@ requests>=2.31.0
 urllib3>=2.0.0
 beautifulsoup4>=4.12.0
 google-play-scraper>=1.2.4
-
-# Optional local API / tests (safe for Cloud install)
-fastapi>=0.110.0
-uvicorn>=0.27.0
+pandas>=2.0.0,<2.3.0
+numpy>=1.26.0,<2.0.0
+streamlit>=1.32.0,<1.40.0
 pytest>=8.0.0
 pytest-mock>=3.12.0
