@@ -1,0 +1,14 @@
+google-play-scraper>=1.2.4
+app-store-scraper>=0.3.5
+requests>=2.31.0
+urllib3>=2.0.0
+beautifulsoup4
+pydantic
+groq
+python-dotenv
+fastapi
+uvicorn
+pandas
+streamlit
+pytest
+pytest-mock
