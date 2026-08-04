@@ -2,11 +2,11 @@
 
 Growth PM research copilot that ingests multi-channel customer feedback, clusters friction themes, and synthesizes evidence-backed insights with Groq Llama-3.3-70b.
 
-## Live Demo
+## Links
 
-After Streamlit Cloud deploy, your public URL will look like:
-
-`https://<your-app-name>.streamlit.app`
+- **GitHub:** https://github.com/thebanerjeecode-source/blinkit-discovery-engine
+- **Streamlit deploy:** https://share.streamlit.io/deploy?repository=thebanerjeecode-source/blinkit-discovery-engine&branch=main&mainModule=streamlit_app.py
+- **Live demo:** set after Streamlit Cloud deploy (`https://<app-name>.streamlit.app`)
 
 ## Local Run
 
