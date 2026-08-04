@@ -52,6 +52,7 @@ _workspace_ready = False
 
 frontend_path = settings.BASE_DIR / "frontend"
 public_path = settings.BASE_DIR / "public"
+ui_path = public_path if public_path.exists() else frontend_path
 
 
 class ResearchQueryRequest(BaseModel):
@@ -113,10 +114,18 @@ def startup_event():
 
 @app.get("/", response_class=HTMLResponse)
 def read_root():
-    for candidate in (public_path / "index.html", frontend_path / "index.html"):
-        if candidate.exists():
-            return FileResponse(candidate)
+    index_file = ui_path / "index.html"
+    if index_file.exists():
+        return FileResponse(index_file)
     return "<h1>Blinkit Growth Research Copilot API Live</h1>"
+
+
+@app.get("/static/{asset_path:path}")
+def read_static(asset_path: str):
+    file_path = ui_path / "static" / asset_path
+    if file_path.exists() and file_path.is_file():
+        return FileResponse(file_path)
+    raise HTTPException(status_code=404, detail="Static asset not found")
 
 
 @app.get("/api/v1/metrics")

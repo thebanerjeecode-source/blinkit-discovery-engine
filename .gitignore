@@ -4,18 +4,16 @@ venv_win/
 .venv/
 env/
 
-# Secrets
+# Secrets & local tooling
 .env
-.env.*
-!.env.example
+.env.local
+.vercel/
 .streamlit/secrets.toml
 
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
-.Python
 *.egg-info/
 .eggs/
 dist/
@@ -29,12 +27,11 @@ htmlcov/
 .ruff_cache/
 .idea/
 .vscode/
-*.swp
 
 # OS
 .DS_Store
 Thumbs.db
 __MACOSX/
 
-# Local logs
+# Logs
 *.log

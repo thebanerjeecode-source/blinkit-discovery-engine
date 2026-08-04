@@ -1,45 +1,54 @@
 # Blinkit AI-Powered Discovery Engine
 
-Growth PM research copilot that ingests multi-channel customer feedback, clusters friction themes, and synthesizes evidence-backed insights with Groq Llama-3.3-70b.
+AI research copilot for Blinkit Growth PMs. Ingests multi-channel customer feedback, clusters friction themes, audits evidence quality, and synthesizes insights with Groq Llama-3.3-70b.
 
-## Links
+## Submission Links
 
-- **GitHub:** https://github.com/thebanerjeecode-source/blinkit-discovery-engine
-- **Live demo (Vercel):** https://blinkit-discovery-engine-mu.vercel.app
-- **Streamlit deploy:** https://share.streamlit.io/deploy?repository=thebanerjeecode-source/blinkit-discovery-engine&branch=main&mainModule=streamlit_app.py
-
+| Deliverable | URL |
+|---|---|
+| **Live demo** | https://blinkit-discovery-engine-mu.vercel.app |
+| **Source code** | https://github.com/thebanerjeecode-source/blinkit-discovery-engine |
+| **Research report** | [`reports/Blinkit_Cross_Category_Discovery_Report.md`](reports/Blinkit_Cross_Category_Discovery_Report.md) |
 
 ## Local Run
 
 ```bash
-python -m venv venv_win
-venv_win\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate          # Windows
 pip install -r requirements.txt
-copy .env.example .env   # then add GROQ_API_KEY
-streamlit run streamlit_app.py
+copy .env.example .env          # add GROQ_API_KEY
+uvicorn app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-App: http://127.0.0.1:8501
+Open http://127.0.0.1:8000
 
-FastAPI (optional):
+Full offline pipeline:
 
 ```bash
-uvicorn src.api.server:app --host 127.0.0.1 --port 8000
-```
-
-## Streamlit Cloud Secrets
-
-In the Streamlit Cloud app settings → Secrets, add:
-
-```toml
-GROQ_API_KEY = "your_key_here"
+python main.py
 ```
 
 ## Project Layout
 
-- `streamlit_app.py` — Research Copilot UI
-- `src/` — ingestion, preprocessing, clustering, synthesis, audit
-- `frontend/` — FastAPI-served web UI
-- `data/` — raw + cleaned feedback datasets
-- `reports/` — generated qualitative intelligence report
-- `docs/` — architecture, implementation plan, evaluation criteria
+```
+app.py                 # FastAPI / Vercel entrypoint
+public/                # Research Copilot web UI
+src/
+  ingestion/           # Play Store, App Store, Reddit, X, competitors
+  preprocessing/       # PII scrub + normalization
+  storage/             # Hybrid vector retrieval
+  clustering/          # Themes, contradictions, hypotheses, benchmarks
+  synthesis/           # Groq Llama-3.3-70b insight agent
+  audit/               # Traceability + hallucination guard
+  api/                 # REST API
+data/                  # Raw + cleaned feedback datasets
+reports/               # Qualitative intelligence report
+docs/                  # Architecture, plan, evaluation criteria
+tests/                 # Unit / integration tests
+```
+
+## Environment
+
+```bash
+GROQ_API_KEY=your_key_here
+```

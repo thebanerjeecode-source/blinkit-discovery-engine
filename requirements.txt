@@ -1,4 +1,4 @@
-# Shared runtime deps (Streamlit Cloud + Vercel FastAPI)
+# Runtime (Vercel + local FastAPI)
 fastapi>=0.110.0
 uvicorn>=0.27.0
 pydantic>=2.0.0,<3.0.0
@@ -10,6 +10,7 @@ beautifulsoup4>=4.12.0
 google-play-scraper>=1.2.4
 pandas>=2.0.0,<2.3.0
 numpy>=1.26.0,<2.0.0
-streamlit>=1.32.0,<1.40.0
+
+# Tests
 pytest>=8.0.0
 pytest-mock>=3.12.0
