@@ -5,8 +5,9 @@ Growth PM research copilot that ingests multi-channel customer feedback, cluster
 ## Links
 
 - **GitHub:** https://github.com/thebanerjeecode-source/blinkit-discovery-engine
+- **Live demo (Vercel):** https://blinkit-discovery-engine-mu.vercel.app
 - **Streamlit deploy:** https://share.streamlit.io/deploy?repository=thebanerjeecode-source/blinkit-discovery-engine&branch=main&mainModule=streamlit_app.py
-- **Live demo:** set after Streamlit Cloud deploy (`https://<app-name>.streamlit.app`)
+
 
 ## Local Run
 
