@@ -3,27 +3,47 @@ import logging
 from typing import List
 from pathlib import Path
 from datetime import datetime
+# Lazy-load heavy scraper deps so Streamlit Cloud can boot from cached data
+# even if optional scrapers fail to import in constrained environments.
 from src.ingestion.base import BaseIngestor, RawFeedbackItem
-from src.ingestion.play_store import PlayStoreIngestor
-from src.ingestion.app_store import AppStoreIngestor
-from src.ingestion.reddit_forum import RedditForumIngestor
-from src.ingestion.twitter_x import TwitterXIngestor
-from src.ingestion.competitors import CompetitorIngestor
 from config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("IngestionRunner")
 
+def _build_ingestors() -> List[BaseIngestor]:
+    ingestors: List[BaseIngestor] = []
+    try:
+        from src.ingestion.play_store import PlayStoreIngestor
+        ingestors.append(PlayStoreIngestor())
+    except Exception as exc:
+        logger.warning("Play Store ingestor unavailable: %s", exc)
+    try:
+        from src.ingestion.app_store import AppStoreIngestor
+        ingestors.append(AppStoreIngestor())
+    except Exception as exc:
+        logger.warning("App Store ingestor unavailable: %s", exc)
+    try:
+        from src.ingestion.reddit_forum import RedditForumIngestor
+        ingestors.append(RedditForumIngestor())
+    except Exception as exc:
+        logger.warning("Reddit ingestor unavailable: %s", exc)
+    try:
+        from src.ingestion.twitter_x import TwitterXIngestor
+        ingestors.append(TwitterXIngestor())
+    except Exception as exc:
+        logger.warning("Twitter/X ingestor unavailable: %s", exc)
+    try:
+        from src.ingestion.competitors import CompetitorIngestor
+        ingestors.append(CompetitorIngestor())
+    except Exception as exc:
+        logger.warning("Competitor ingestor unavailable: %s", exc)
+    return ingestors
+
 class IngestionPipeline:
     def __init__(self, output_path: Path = settings.RAW_DATA_DIR / "raw_feedback.json"):
         self.output_path = output_path
-        self.ingestors: List[BaseIngestor] = [
-            PlayStoreIngestor(),
-            AppStoreIngestor(),
-            RedditForumIngestor(),
-            TwitterXIngestor(),
-            CompetitorIngestor()
-        ]
+        self.ingestors: List[BaseIngestor] = _build_ingestors()
 
     def run(self, limit_per_source: int = settings.DEFAULT_REVIEWS_PER_SOURCE) -> List[RawFeedbackItem]:
         all_items: List[RawFeedbackItem] = []

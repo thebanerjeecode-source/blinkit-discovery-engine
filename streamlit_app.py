@@ -111,9 +111,17 @@ st.sidebar.title("⚡ Research Copilot")
 st.sidebar.markdown("---")
 
 # Groq API Key Configuration
+def _default_groq_key() -> str:
+    try:
+        if "GROQ_API_KEY" in st.secrets:
+            return str(st.secrets["GROQ_API_KEY"])
+    except Exception:
+        pass
+    return os.getenv("GROQ_API_KEY", "")
+
 groq_key_input = st.sidebar.text_input(
     "Groq API Key",
-    value=os.getenv("GROQ_API_KEY", getattr(st.secrets, "GROQ_API_KEY", "")),
+    value=_default_groq_key(),
     type="password",
     help="Loaded from .env or Streamlit Secrets. Required for Llama-3.3-70b synthesis."
 )
